@@ -1,0 +1,548 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sandbox Magnético</title>
+    <link rel="stylesheet" href="global.css">
+
+    <style>
+        body {
+            background: radial-gradient(ellipse at top, #172554, #0b1120 75%);
+            color: #e2e8f0;
+            margin: 0;
+            padding: 25px 15px;
+            font-family: Arial, sans-serif;
+        }
+
+        h2 {
+            font-size: 32px;
+            margin-bottom: 5px;
+            color: #f8fafc;
+        }
+
+        p {
+            color: #94a3b8;
+            text-align: center;
+        }
+
+        .laboratorio {
+            width: min(1000px, 95%);
+            margin: 20px auto;
+        }
+
+        .cabecalho {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 18px;
+            background: #172235;
+            border: 1px solid #334155;
+            border-radius: 12px 12px 0 0;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        .ativo {
+            color: #4ade80;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: auto;
+            background-color: #0c1629;
+            background-image:
+                linear-gradient(#ffffff08 1px, transparent 1px),
+                linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+            background-size: 25px 25px;
+            border: 1px solid #334155;
+            border-radius: 0 0 12px 12px;
+            box-sizing: border-box;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        canvas:active {
+            cursor: grabbing;
+        }
+
+        .legenda {
+            display: flex;
+            justify-content: center;
+            gap: 25px;
+            padding: 12px;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        .norte {
+            color: #fb7185;
+        }
+
+        .sul {
+            color: #38bdf8;
+        }
+
+        .botoes {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            width: 100%;
+        }
+
+        .botoes button {
+            background: #172235;
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 12px 18px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .botoes button:first-child {
+            background: #2563eb;
+            border-color: #3b82f6;
+        }
+
+        .botoes button:hover {
+            background: #263c59;
+            border-color: #38bdf8;
+            transform: translateY(-2px);
+        }
+
+        .botoes button:last-child:hover {
+            background: #7f1d1d;
+            border-color: #ef4444;
+        }
+
+        .formulas {
+            background: #111c2e;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            width: min(700px, 85vw);
+            padding: 20px;
+            margin: 15px auto;
+        }
+
+        .formulas strong {
+            color: #7dd3fc;
+        }
+
+        .equacao {
+            font-size: 22px;
+            color: white;
+        }
+
+        .btn-voltar {
+            background: #172235;
+            border: 1px solid #334155;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>🧲 Sandbox Magnético</h2>
+    <p>Explore a interação entre campos magnéticos em tempo real.</p>
+
+    <div class="laboratorio">
+
+        <div class="cabecalho">
+            <span class="ativo">● Simulação ativa</span>
+            <span id="contador">Ímãs: 1 / 6</span>
+        </div>
+
+        <canvas id="sandbox" width="900" height="500"></canvas>
+
+        <div class="legenda">
+            <span class="norte">● Polo Norte</span>
+            <span class="sul">● Polo Sul</span>
+            <span>→ Campo magnético</span>
+        </div>
+
+        <div class="botoes">
+            <button onclick="adicionar()">＋ Adicionar ímã</button>
+            <button onclick="girar(45)">↻ Girar 45°</button>
+            <button onclick="girar(180)">⇄ Inverter polos</button>
+            <button onclick="remover()">Remover ímã</button>
+            <button onclick="limpar()">Limpar tudo</button>
+        </div>
+
+        <p>Selecione e arraste os ímãs para modificar o campo magnético.</p>
+
+    </div>
+
+    <div class="formulas">
+        <strong>Princípio da superposição dos campos magnéticos</strong>
+        <p class="equacao">
+        <span class="vetor">B</span> = 
+        <span class="vetor">B</span><sub>1</sub> + 
+        <span class="vetor">B</span><sub>2</sub> + ... + 
+        <span class="vetor">B</span><sub>n</sub>
+        </p>
+        <p>O campo resultante é a soma vetorial dos campos de cada ímã.</p>
+        <p>As linhas externas saem do polo Norte e entram no polo Sul.</p>
+        <p>As linhas que cruzam a borda continuam fora da área visível. Modelo bidimensional didático.</p>
+    </div>
+
+    <br>
+
+    <a href="index.html" class="btn-voltar">⬅ Voltar ao Menu</a>
+
+    <script>
+        const canvas = document.getElementById("sandbox");
+        const ctx = canvas.getContext("2d");
+
+        let imas = [{x: 450, y: 250, angulo: 0}];
+        let selecionado = imas[0];
+        let arrastando = false;
+
+        function polos(ima) {
+            const dx = Math.cos(ima.angulo) * 35;
+            const dy = Math.sin(ima.angulo) * 35;
+
+            return [
+                {x: ima.x - dx, y: ima.y - dy, sinal: 1},
+                {x: ima.x + dx, y: ima.y + dy, sinal: -1}
+            ];
+        }
+
+        const LINHAS_POR_POLO = 20;
+        const PASSO = 3;
+        let quadroPendente = false;
+        let campoAnterior = "";
+        const camadaCampo = document.createElement("canvas");
+        camadaCampo.width = canvas.width;
+        camadaCampo.height = canvas.height;
+        const contextoCampo = camadaCampo.getContext("2d");
+        const MEIA_LARGURA = 45, MEIA_ALTURA = 15;
+
+        // O modelo plano conserva o fluxo entre fontes e sumidouros fictícios.
+        // Não representa a intensidade tridimensional de um ímã real em teslas.
+        function campo(x, y, fontes) {
+            let bx = 0, by = 0;
+            for (const p of fontes) {
+                const dx = x - p.x, dy = y - p.y;
+                const r2 = Math.max(dx * dx + dy * dy, 0.01);
+                bx += p.sinal * dx / r2;
+                by += p.sinal * dy / r2;
+            }
+            return {x: bx, y: by};
+        }
+
+        function fluxo(x, y, fontes) {
+            let fase = 0;
+            for (const p of fontes) {
+                fase += p.sinal * Math.atan2(y - p.y, x - p.x);
+            }
+            // A periodicidade elimina a descontinuidade angular e dá o mesmo
+            // número de curvas de fluxo em torno de cada polo, nos dois sentidos.
+            return Math.sin(LINHAS_POR_POLO / 2 * fase + 0.37);
+        }
+
+        function seta(x, y, angulo, ctx) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(angulo);
+
+            ctx.fillStyle = "#bae6fd";
+            ctx.beginPath();
+            ctx.moveTo(4, 0);
+            ctx.lineTo(-4, -3);
+            ctx.lineTo(-4, 3);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function linhasCampo(ctx) {
+            const fontes = imas.flatMap(polos);
+            if (!fontes.length) return;
+            const largura = canvas.width, altura = canvas.height;
+            const nx = Math.ceil(largura / PASSO), ny = Math.ceil(altura / PASSO);
+            const valores = Array.from({length: ny + 1}, (_, j) =>
+                Float64Array.from({length: nx + 1}, (_, i) =>
+                    fluxo(i * PASSO, j * PASSO, fontes)));
+            const pontos = new Map(), ligacoes = new Map();
+            function ligar(a, b) {
+                for (const [p, q] of [[a, b], [b, a]]) {
+                    if (!ligacoes.has(p)) ligacoes.set(p, []);
+                    ligacoes.get(p).push(q);
+                }
+            }
+            function cruzamento(i, j, k, l) {
+                const chave = 2 * (Math.min(j,l) * (nx + 1) + Math.min(i,k)) + (i === k ? 1 : 0);
+                if (!pontos.has(chave)) {
+                    const a = valores[j][i], b = valores[l][k];
+                    const t = a / (a - b);
+                    pontos.set(chave, {x: (i + (k - i) * t) * PASSO,
+                        y: (j + (l - j) * t) * PASSO});
+                }
+                return chave;
+            }
+            // Traçar o contorno em toda a tela inclui naturalmente os ramos
+            // que chegam da borda ao Sul, sem repetir os que já saíram do Norte.
+            for (let j = 0; j < ny; j++) {
+                for (let i = 0; i < nx; i++) {
+                    const a = valores[j][i] >= 0, b = valores[j][i+1] >= 0;
+                    const c = valores[j+1][i+1] >= 0, d = valores[j+1][i] >= 0;
+                    if (a === b && b === c && c === d) continue;
+                    const vertices = [[i,j],[i+1,j],[i+1,j+1],[i,j+1]];
+                    const sinais = [a,b,c,d];
+                    const cortes = [];
+                    for (let e = 0; e < 4; e++) {
+                        const f = (e + 1) % 4;
+                        if (sinais[e] !== sinais[f])
+                            cortes.push(cruzamento(...vertices[e], ...vertices[f]));
+                    }
+                    if (cortes.length === 2) ligar(...cortes);
+                    if (cortes.length === 4) {
+                        const centro = fluxo((i+.5)*PASSO,(j+.5)*PASSO,fontes) >= 0;
+                        if (centro === sinais[0]) {
+                            ligar(cortes[0], cortes[1]); ligar(cortes[2], cortes[3]);
+                        } else {
+                            ligar(cortes[0], cortes[3]); ligar(cortes[1], cortes[2]);
+                        }
+                    }
+                }
+            }
+            const visitados = new Set(), setas = [];
+            ctx.beginPath();
+            // Começar pelas pontas evita fragmentar curvas abertas na borda.
+            const ordem = [...ligacoes.keys()].sort((a,b) =>
+                ligacoes.get(a).length - ligacoes.get(b).length);
+            for (const inicio of ordem) {
+                if (visitados.has(inicio)) continue;
+                let atual = inicio, anterior = null, distancia = 0;
+                ctx.moveTo(pontos.get(atual).x, pontos.get(atual).y);
+                while (atual !== undefined && !visitados.has(atual)) {
+                    visitados.add(atual);
+                    const p = pontos.get(atual);
+                    if (anterior !== null) {
+                        const q = pontos.get(anterior);
+                        distancia += Math.hypot(p.x-q.x,p.y-q.y);
+                        ctx.lineTo(p.x,p.y);
+                        if (distancia >= 75) {
+                            const b = campo(p.x,p.y,fontes);
+                            setas.push({x:p.x,y:p.y,a:Math.atan2(b.y,b.x)});
+                            distancia = 0;
+                        }
+                    }
+                    const proximo = ligacoes.get(atual).find(k => k !== anterior && !visitados.has(k));
+                    anterior = atual;
+                    atual = proximo;
+                }
+            }
+            ctx.stroke();
+            setas.forEach(p => seta(p.x,p.y,p.a,ctx));
+        }
+
+        function eixos(ima) {
+            const c = Math.cos(ima.angulo), s = Math.sin(ima.angulo);
+            return [[c,s],[-s,c]];
+        }
+
+        function raioProjetado(ima, eixo) {
+            const [u,v] = eixos(ima);
+            return MEIA_LARGURA * Math.abs(u[0]*eixo[0]+u[1]*eixo[1]) +
+                MEIA_ALTURA * Math.abs(v[0]*eixo[0]+v[1]*eixo[1]);
+        }
+
+        // Os quatro eixos dos retângulos evitam colisões falsas nas diagonais.
+        function colidem(a,b) {
+            return [...eixos(a), ...eixos(b)].every(e =>
+                Math.abs((a.x-b.x)*e[0]+(a.y-b.y)*e[1]) <
+                raioProjetado(a,e)+raioProjetado(b,e)-1e-7);
+        }
+
+        function posicaoValida(candidato, original) {
+            const rx = raioProjetado(candidato,[1,0]);
+            const ry = raioProjetado(candidato,[0,1]);
+            return candidato.x-rx >= 0 && candidato.x+rx <= canvas.width &&
+                candidato.y-ry >= 0 && candidato.y+ry <= canvas.height &&
+                !imas.some(ima => ima !== original && colidem(candidato,ima));
+        }
+
+        function moverAte(x,y) {
+            const origem = {...selecionado};
+            const passos = Math.max(1, Math.ceil(Math.hypot(x-origem.x,y-origem.y)/2));
+            // Passos curtos impedem que um salto do mouse atravesse outro ímã.
+            for (let i=1; i<=passos; i++) {
+                const candidato = {...origem,x:origem.x+(x-origem.x)*i/passos,
+                    y:origem.y+(y-origem.y)*i/passos};
+                if (!posicaoValida(candidato,selecionado)) break;
+                Object.assign(selecionado,candidato);
+            }
+        }
+
+        function desenhar() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            document.getElementById("contador").innerText =
+                "Ímãs: " + imas.length + " / 6";
+
+            ctx.strokeStyle = "rgba(125, 211, 252, 0.8)";
+            ctx.lineWidth = 1.2;
+            ctx.lineJoin = "round";
+
+            // A seleção não altera o campo; reutilizar a camada evita recalcular a malha.
+            const estado = JSON.stringify(imas);
+            if (estado !== campoAnterior) {
+                contextoCampo.clearRect(0, 0, canvas.width, canvas.height);
+                contextoCampo.strokeStyle = ctx.strokeStyle;
+                contextoCampo.lineWidth = ctx.lineWidth;
+                contextoCampo.lineJoin = "round";
+                linhasCampo(contextoCampo);
+                campoAnterior = estado;
+            }
+            ctx.drawImage(camadaCampo, 0, 0);
+
+            for (const ima of imas) {
+                ctx.save();
+                ctx.translate(ima.x, ima.y);
+                ctx.rotate(ima.angulo);
+
+                const vermelho = ctx.createLinearGradient(0, -15, 0, 15);
+                vermelho.addColorStop(0, "#fb7185");
+                vermelho.addColorStop(1, "#b91c1c");
+
+                const azul = ctx.createLinearGradient(0, -15, 0, 15);
+                azul.addColorStop(0, "#38bdf8");
+                azul.addColorStop(1, "#1d4ed8");
+
+                ctx.fillStyle = vermelho;
+                ctx.fillRect(-45, -15, 45, 30);
+
+                ctx.fillStyle = azul;
+                ctx.fillRect(0, -15, 45, 30);
+
+                ctx.strokeStyle = "#ffffff40";
+                ctx.lineWidth = 1;
+                ctx.strokeRect(-45, -15, 90, 30);
+
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Arial";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+
+                ctx.fillText("N", -23, 0);
+                ctx.fillText("S", 23, 0);
+
+                if (ima === selecionado) {
+                    ctx.strokeStyle = "#facc15";
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(-48, -18, 96, 36);
+                }
+
+                ctx.restore();
+            }
+        }
+
+        function solicitarDesenho() {
+            // Eventos do mouse podem chegar mais rápido que a atualização da tela.
+            if (quadroPendente) return;
+            quadroPendente = true;
+            requestAnimationFrame(() => {
+                quadroPendente = false;
+                desenhar();
+            });
+        }
+
+        function adicionar() {
+            if (imas.length >= 6) return;
+
+            for (let y = 55; y <= canvas.height - 55; y += 65) {
+                for (let x = 65; x <= canvas.width - 65; x += 110) {
+                    const candidato = {x,y,angulo:0};
+                    if (!posicaoValida(candidato,null)) continue;
+                    selecionado = candidato;
+                    imas.push(candidato);
+                    desenhar();
+                    return;
+                }
+            }
+        }
+
+        function girar(graus) {
+            if (!selecionado) return;
+            const inicial = selecionado.angulo;
+            const passos = Math.ceil(Math.abs(graus)/2);
+            // Validar os ângulos intermediários evita atravessar um vizinho ao girar.
+            for (let i=1; i<=passos; i++) {
+                const candidato = {...selecionado,angulo:inicial+graus*Math.PI/180*i/passos};
+                if (!posicaoValida(candidato,selecionado)) return;
+            }
+            selecionado.angulo = inicial + graus*Math.PI/180;
+            desenhar();
+        }
+
+        function remover() {
+            imas = imas.filter(ima => ima !== selecionado);
+            selecionado = imas[0] || null;
+            desenhar();
+        }
+
+        function limpar() {
+            imas = [];
+            selecionado = null;
+            desenhar();
+        }
+
+        function mouse(e) {
+            const r = canvas.getBoundingClientRect();
+
+            return {
+                x: (e.clientX - r.left) * canvas.width / r.width,
+                y: (e.clientY - r.top) * canvas.height / r.height
+            };
+        }
+
+        canvas.addEventListener("pointerdown", e => {
+            const p = mouse(e);
+
+            selecionado = [...imas].reverse().find(ima => {
+                const dx = p.x - ima.x;
+                const dy = p.y - ima.y;
+
+                const x = dx * Math.cos(ima.angulo)
+                        + dy * Math.sin(ima.angulo);
+
+                const y = -dx * Math.sin(ima.angulo)
+                        + dy * Math.cos(ima.angulo);
+
+                return Math.abs(x) < 45 && Math.abs(y) < 15;
+            }) || null;
+
+            arrastando = selecionado !== null;
+
+            canvas.setPointerCapture(e.pointerId);
+            desenhar();
+        });
+
+        canvas.addEventListener("pointermove", e => {
+            if (!arrastando || !selecionado) return;
+
+            const p = mouse(e);
+
+            const {x, y} = selecionado;
+            moverAte(Math.max(48, Math.min(852, p.x)),
+                Math.max(48, Math.min(452, p.y)));
+
+            // Quando a colisão bloqueia o movimento, não há novo campo para desenhar.
+            if (selecionado.x !== x || selecionado.y !== y) solicitarDesenho();
+        });
+
+        canvas.addEventListener("pointerup", () => arrastando = false);
+        canvas.addEventListener("pointercancel", () => arrastando = false);
+
+        desenhar();
+    </script>
+
+</body>
+</html>
