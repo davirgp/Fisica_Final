@@ -103,6 +103,7 @@
       let dirCampo = "ENTRANDO";
       let forcaCorreta = "CIMA";
       let setaHover = null;
+      let inicioX, inicioY; // posição inicial fixa da partícula
 
       function produtoVetorial(vKey, bKey, q) {
         const v = DIRS[vKey];
@@ -165,6 +166,7 @@
       }
 
       function destacarSeta(sentido) {
+        if (estado !== "ESPERANDO") return;
         setaHover = sentido;
         if (estado === "ESPERANDO") desenhar();
       }
@@ -243,6 +245,8 @@
           CIMA: [cx, canvas.height - 80],
         };
         [posX, posY] = inicio[dirVelocidade] || [cx, cy];
+        inicioX = posX;
+        inicioY = posY;
       }
 
       function desenharSeta(x, y, dir, comprimento, espessura, cor) {
@@ -280,6 +284,7 @@
         }
         ctx.restore();
       }
+      
       function desenhar() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -288,10 +293,7 @@
         // quando o canvas encolhe na tela, aumenta as fontes para compensar
         const esc = Math.min(
           1.8,
-          Math.max(
-            1,
-            (0.75 * canvas.width) / (canvas.clientWidth || canvas.width),
-          ),
+          Math.max(1, (0.75 * canvas.width) / (canvas.clientWidth || canvas.width)),
         );
         const rd = Math.max(4, raioParticula);
 
@@ -337,9 +339,7 @@
         if (rastro.length > 0) {
           ctx.beginPath();
           ctx.strokeStyle =
-            tipoParticula === 1
-              ? "rgba(231, 76, 60, 0.6)"
-              : "rgba(52, 152, 219, 0.6)";
+            tipoParticula === 1 ? "rgba(231, 76, 60, 0.6)" : "rgba(52, 152, 219, 0.6)";
           ctx.lineWidth = 3;
           ctx.setLineDash([5, 5]);
           ctx.moveTo(rastro[0].x, rastro[0].y);
@@ -361,38 +361,65 @@
         ctx.fillText(tipoParticula === 1 ? "+" : "-", posX, posY);
         ctx.restore();
 
-        // 5. Vetor velocidade: nasce na borda da partícula, rótulo depois da ponta
+        // 5. Vetor velocidade: sempre FORA da partícula
         const dirV = DIRS[dirVelocidade];
-        ctx.font = `bold ${15 * esc}px Arial`;
-        if (dirV.z === 0) {
-          desenharSeta(
-            posX + dirV.x * (rd + 2),
-            posY + dirV.y * (rd + 2),
-            dirV,
-            38,
-            3,
-            COR_V,
-          );
-          const d = rd + 38 + 14 * esc;
-          textoComContorno("v", posX + dirV.x * d, posY + dirV.y * d, COR_V);
-        } else {
-          textoComContorno(
-            dirV.z < 0 ? "v ⊗" : "v ⊙",
-            posX + rd + 22 * esc,
-            posY - rd - 4,
-            COR_V,
-          );
+        // se a partícula parou (força ⊙/⊗), não existe vetor v para mostrar
+        const parado =
+          estado === "ANIMANDO" && velX === 0 && velY === 0 && dirV.z === 0;
+        if (!parado) {
+          if (dirV.z === 0) {
+            ctx.font = `bold ${15 * esc}px Arial`;
+            desenharSeta(
+              posX + dirV.x * (rd + 6),
+              posY + dirV.y * (rd + 6),
+              dirV,
+              38,
+              3,
+              COR_V,
+            );
+            const d = rd + 6 + 38 + 14 * esc;
+            textoComContorno("v", posX + dirV.x * d, posY + dirV.y * d, COR_V);
+          } else {
+            // v ⊗ / v ⊙: selo ao lado da partícula, fora dela
+            const sx = posX + rd + 30;
+            ctx.beginPath();
+            ctx.arc(sx, posY, 18, 0, Math.PI * 2);
+            ctx.fillStyle = CONTORNO;
+            ctx.fill();
+            ctx.strokeStyle = COR_V;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = COR_V;
+            ctx.font = "bold 24px Arial";
+            ctx.fillText(dirV.z < 0 ? "⊗" : "⊙", sx, posY);
+            ctx.font = `bold ${15 * esc}px Arial`;
+            textoComContorno("v", sx, posY - 30, COR_V);
+          }
         }
 
-        // 6. Dica ao passar o mouse (rosa, para não confundir com o v)
+        // 6. Seta rosa (F): fica ao lado da partícula fixa (posição inicial).
+        // Segue o mouse e, após o clique, permanece na opção escolhida.
         if (setaHover) {
+          const R = 14; // raio da partícula parada
+
+          // partícula fixa de referência (apague este bloco se não quiser)
+          if (estado === "ANIMANDO") {
+            ctx.save();
+            ctx.globalAlpha = 0.35;
+            ctx.beginPath();
+            ctx.arc(inicioX, inicioY, R, 0, Math.PI * 2);
+            ctx.fillStyle = tipoParticula === 1 ? "#e74c3c" : "#3498db";
+            ctx.fill();
+            ctx.restore();
+          }
+
           const d = DIRS[setaHover];
           if (d.z === 0) {
             // se a dica for paralela a v, desloca um pouco para não sobrepor
             const paralela = d.x * dirV.x + d.y * dirV.y !== 0;
             const desvio = paralela ? 12 : 0;
-            const x0 = posX + d.x * (rd + 6) - d.y * desvio;
-            const y0 = posY + d.y * (rd + 6) + d.x * desvio;
+            const x0 = inicioX + d.x * (R + 6) - d.y * desvio;
+            const y0 = inicioY + d.y * (R + 6) + d.x * desvio;
             desenharSeta(x0, y0, d, 48, 5, COR_F);
             ctx.font = `bold ${16 * esc}px Arial`;
             textoComContorno(
@@ -403,9 +430,9 @@
             );
           } else {
             // ⊗ / ⊙: selo com fundo escuro, acima (ou abaixo, se faltar espaço)
-            const by = posY + (posY > 120 ? -1 : 1) * (rd + 34);
+            const by = inicioY + (inicioY > 120 ? -1 : 1) * (R + 34);
             ctx.beginPath();
-            ctx.arc(posX, by, 20, 0, Math.PI * 2);
+            ctx.arc(inicioX, by, 20, 0, Math.PI * 2);
             ctx.fillStyle = CONTORNO;
             ctx.fill();
             ctx.strokeStyle = COR_F;
@@ -413,9 +440,43 @@
             ctx.stroke();
             ctx.fillStyle = COR_F;
             ctx.font = "bold 26px Arial";
-            ctx.fillText(d.z < 0 ? "⊗" : "⊙", posX, by);
+            ctx.fillText(d.z < 0 ? "⊗" : "⊙", inicioX, by);
           }
         }
+
+        // 7. Caixinha: v, B e F são perpendiculares entre si (eixos x, y, z)
+        const eixo = (k) => {
+          const d = DIRS[k];
+          if (d.x) return d.x > 0 ? "+x" : "−x";
+          if (d.y) return d.y < 0 ? "+y" : "−y"; // y do canvas é invertido
+          return d.z > 0 ? "+z" : "−z";
+        };
+        const e2 = Math.min(esc, 1.25);
+        const bx = 10,
+          by0 = 8,
+          bw = 190 * e2,
+          bh = 78 * e2;
+        ctx.save();
+        ctx.fillStyle = "rgba(2, 44, 34, 0.85)";
+        ctx.fillRect(bx, by0, bw, bh);
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by0, bw, bh);
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = `bold ${13 * e2}px Arial`;
+        ctx.fillStyle = "white";
+        ctx.fillText("v ⊥ B ⊥ F  (x→  y↑  z⊙)", bx + 8, by0 + 12 * e2);
+        const linhas = [
+          ["v", eixo(dirVelocidade), COR_V],
+          ["B", eixo(dirCampo), "#10b981"],
+          ["F", estado === "ANIMANDO" ? eixo(forcaCorreta) : "?", COR_F],
+        ];
+        linhas.forEach(([nome, e, cor], i) => {
+          ctx.fillStyle = cor;
+          ctx.fillText(`${nome}: eixo ${e}`, bx + 8, by0 + (32 + i * 18) * e2);
+        });
+        ctx.restore();
       }
 
       function atualizarFisica(t = performance.now()) {
@@ -433,9 +494,16 @@
             velX += fDir.x * omega * 2;
             velY += fDir.y * omega * 2;
           } else {
-            // Aplica variação em Z (profundidade / tamanho da partícula)
-            velZ += fDir.z * 0.2 * k;
-            raioParticula += fDir.z * 0.25 * k;
+            const cxC = (CAMPO.x1 + CAMPO.x2) / 2;
+            const cyC = (CAMPO.y1 + CAMPO.y2) / 2;
+            if ((posX - cxC) * velX + (posY - cyC) * velY >= 0) {
+              posX = cxC;
+              posY = cyC;
+              velX = 0;
+              velY = 0;
+  }
+  velZ += fDir.z * 0.2 * k;
+  raioParticula += fDir.z * 0.25 * k;
           }
         }
 
@@ -489,8 +557,8 @@
       }
 
       function verificarForca(chute) {
-        setaHover = null;
         if (estado !== "ESPERANDO") return;
+        setaHover = chute;
 
         respostaUsuario = chute;
         estado = "ANIMANDO";
